@@ -470,35 +470,77 @@ function MemberDetail() {
       </Card>
 
       <Dialog open={editStartOpen} onOpenChange={setEditStartOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit Membership Start Date</DialogTitle>
+            <DialogTitle>Edit Current Membership</DialogTitle>
             <DialogDescription>
-              End date is recalculated automatically from the plan duration. History is preserved.
+              Change the plan, duration or start date. End date, remaining days and status update automatically.
+              This does not create a renewal — membership history is preserved.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-3">
             <div>
-              <Label>Duration</Label>
-              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
-                {currentDur ? `${currentDur} days` : "—"}
+              <Label>Membership Plan</Label>
+              <Select
+                value={editForm.plan_id}
+                onValueChange={(v) => {
+                  const p = plans.find((pl) => pl.id === v);
+                  setEditForm((s) => ({
+                    ...s,
+                    plan_id: v,
+                    duration_days: p ? p.duration_days : s.duration_days,
+                  }));
+                }}
+              >
+                <SelectTrigger><SelectValue placeholder="Choose a plan" /></SelectTrigger>
+                <SelectContent>
+                  {plans.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} — {currency(p.price)} ({p.duration_days}d)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Duration (days)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={editForm.duration_days || ""}
+                  onChange={(e) => setEditForm((s) => ({ ...s, duration_days: Number(e.target.value) || 0 }))}
+                />
               </div>
-            </div>
-            <div>
-              <Label>Start Date</Label>
-              <Input type="date" value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
-            </div>
-            <div>
-              <Label>New Expiry</Label>
-              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
-                {editedEnd ? fmtDate(editedEnd) : "—"}
+              <div>
+                <Label>Start Date</Label>
+                <Input
+                  type="date"
+                  value={editForm.start_date}
+                  onChange={(e) => setEditForm((s) => ({ ...s, start_date: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label>New Expiry</Label>
+                <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                  {editedEnd ? fmtDate(editedEnd) : "—"}
+                </div>
               </div>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditStartOpen(false)} disabled={updateStart.isPending}>Cancel</Button>
-            <Button className="volt-glow" disabled={!editStartDate || updateStart.isPending || !currentPlan} onClick={() => updateStart.mutate()}>
-              {updateStart.isPending ? "Saving…" : "Save"}
+            <Button
+              className="volt-glow"
+              disabled={
+                !editForm.plan_id ||
+                !editForm.start_date ||
+                !editForm.duration_days ||
+                updateStart.isPending
+              }
+              onClick={() => updateStart.mutate()}
+            >
+              {updateStart.isPending ? "Saving…" : "Save changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
