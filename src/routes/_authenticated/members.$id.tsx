@@ -192,24 +192,55 @@ function MemberDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["member-memberships", id] }),
   });
 
+  // Editing the CURRENT membership in place — plan, duration and start date.
+  // End date, remaining days and status are recomputed from these three fields.
+  // This never creates a renewal record or duplicates the membership history.
   const [editStartOpen, setEditStartOpen] = useState(false);
-  const [editStartDate, setEditStartDate] = useState<string>(todayISO());
+  const [editForm, setEditForm] = useState<{ plan_id: string; duration_days: number; start_date: string }>({
+    plan_id: "",
+    duration_days: 0,
+    start_date: todayISO(),
+  });
   useEffect(() => {
-    if (editStartOpen && current) setEditStartDate(current.start_date);
-  }, [editStartOpen, current]);
-  const editedEnd = current && currentPlan ? addDays(editStartDate, currentPlan.duration_days) : "";
+    if (editStartOpen && current) {
+      setEditForm({
+        plan_id: current.plan_id,
+        duration_days: currentPlan?.duration_days ?? 0,
+        start_date: current.start_date,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editStartOpen, current?.id]);
+  const editedEnd = editForm.duration_days > 0
+    ? addDays(editForm.start_date, editForm.duration_days)
+    : "";
 
   const updateStart = useMutation({
     mutationFn: async () => {
-      if (!current || !currentPlan) throw new Error("No active membership");
-      const end = addDays(editStartDate, currentPlan.duration_days);
+      if (!current) throw new Error("No active membership");
+      if (!editForm.plan_id) throw new Error("Pick a plan");
+      if (!editForm.duration_days || editForm.duration_days < 1) throw new Error("Duration must be at least 1 day");
+      const end = addDays(editForm.start_date, editForm.duration_days);
+      // Recompute status from the new end date, keeping frozen state untouched.
+      const today = todayISO();
+      const nextStatus =
+        current.status === "frozen" || current.status === "cancelled"
+          ? current.status
+          : end < today
+            ? "expired"
+            : "active";
       const { error } = await supabase.from("memberships")
-        .update({ start_date: editStartDate, end_date: end })
+        .update({
+          plan_id: editForm.plan_id,
+          start_date: editForm.start_date,
+          end_date: end,
+          status: nextStatus,
+        })
         .eq("id", current.id);
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Membership start date updated");
+      toast.success("Membership updated");
       setEditStartOpen(false);
       qc.invalidateQueries({ queryKey: ["member-memberships", id] });
       qc.invalidateQueries({ queryKey: ["memberships-latest"] });
